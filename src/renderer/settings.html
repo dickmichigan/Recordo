@@ -1,0 +1,116 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Recordo Settings</title>
+<link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <header>
+    <h1>Settings</h1>
+    <span id="saved" class="muted" aria-live="polite"></span>
+  </header>
+
+  <section>
+    <h2>Recording</h2>
+    <div class="field">
+      <div class="label">Start / stop hotkey<small>Press it anywhere to select a region</small></div>
+      <div class="control hotkey">
+        <span id="hotkey" class="keycap"></span>
+        <button id="changeHotkey">Change…</button>
+      </div>
+    </div>
+    <p id="hotkeyMsg" class="msg" hidden></p>
+    <label class="field">
+      <div class="label">Start recording immediately<small>Off: choose a region, then press Enter to start</small></div>
+      <div class="control"><input type="checkbox" class="switch" data-key="startImmediately"></div>
+    </label>
+    <label class="field">
+      <div class="label">Frame rate</div>
+      <div class="control">
+        <select data-key="fps" data-type="number"><option value="15">15 fps</option><option value="30">30 fps</option><option value="60">60 fps</option></select>
+      </div>
+    </label>
+    <label class="field" id="audioRow">
+      <div class="label">Record system audio<small>Whatever plays on your default output device</small></div>
+      <div class="control"><input type="checkbox" class="switch" data-key="audio"></div>
+    </label>
+    <label class="field">
+      <div class="label">Record microphone<small>Your default input device, mixed with system audio</small></div>
+      <div class="control"><input type="checkbox" class="switch" data-key="mic"></div>
+    </label>
+  </section>
+
+  <section>
+    <h2>After recording</h2>
+    <label class="field">
+      <div class="label">When you stop</div>
+      <div class="control">
+        <select data-key="afterRecording">
+          <option value="editor">Open the editor</option>
+          <option value="copy-mp4">Copy MP4 to clipboard (Discord-sized)</option>
+          <option value="copy-gif">Copy GIF to clipboard (Discord-sized)</option>
+        </select>
+      </div>
+    </label>
+    <label class="field">
+      <div class="label">Close editor when idle<small>After a copy or export, close it once you've been idle this long</small></div>
+      <div class="control">
+        <select data-key="editorAutoCloseSec" data-type="number" id="autoClose">
+          <option value="0">Never</option><option value="10">10 seconds</option><option value="30">30 seconds</option>
+          <option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option>
+        </select>
+      </div>
+    </label>
+  </section>
+
+  <section>
+    <h2>Export</h2>
+    <div class="field">
+      <div class="label">Save to</div>
+      <div class="control folder">
+        <span id="outputDir" class="path"></span>
+        <button id="browse">Browse…</button>
+        <button id="openFolder" class="ghost" title="Open folder">↗</button>
+      </div>
+    </div>
+    <label class="field">
+      <div class="label">Discord size limit<small>Used by “Fit for Discord”</small></div>
+      <div class="control">
+        <select data-key="discordLimitMB" data-type="number" id="discordLimit">
+          <option value="10">10 MB (free)</option><option value="50">50 MB (Nitro Basic)</option><option value="500">500 MB (Nitro)</option>
+        </select>
+      </div>
+    </label>
+    <label class="field">
+      <div class="label">GIF frame rate</div>
+      <div class="control">
+        <select data-key="gifFps" data-type="number"><option>10</option><option>15</option><option>20</option><option>30</option></select>
+      </div>
+    </label>
+    <label class="field">
+      <div class="label">GIF max width</div>
+      <div class="control">
+        <select data-key="gifMaxWidth" data-type="number" id="gifWidth">
+          <option value="0">Original</option><option>1280</option><option>960</option><option>720</option><option>480</option><option>360</option>
+        </select>
+      </div>
+    </label>
+  </section>
+
+  <section>
+    <h2>General</h2>
+    <label class="field">
+      <div class="label">Launch at login</div>
+      <div class="control"><input type="checkbox" class="switch" data-key="launchAtLogin"></div>
+    </label>
+  </section>
+
+  <footer>
+    <button id="openFile" class="ghost">Open settings file</button>
+    <button id="reset" class="ghost">Reset to defaults</button>
+  </footer>
+  <script src="settings.js"></script>
+</body>
+</html>

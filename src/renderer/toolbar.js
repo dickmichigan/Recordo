@@ -8,7 +8,7 @@ const $ = (id) => document.getElementById(id);
 const even = (n) => Math.max(2, Math.round(n / 2) * 2);
 
 let job = null;
-let phase = 'preparing'; // preparing | ready | recording | stopping
+let phase = 'preparing'; // preparing | ready | recording | stopping | post
 let startRequested = false;
 let output = null; // MediaStream fed to MediaRecorder
 let size = null;
@@ -22,6 +22,12 @@ let chain = Promise.resolve();
 function setPhase(p) {
   phase = p;
   $('bar').className = `bar ${p}`;
+  if (p === 'preparing' || p === 'ready') applyTheme('ready');
+  if (p === 'recording') applyTheme('recording');
+  if (p === 'post') {
+    $('cancel').title = 'Close outline';
+    return;
+  }
   const rec = p === 'recording' || p === 'stopping';
   $('mainLabel').textContent = rec ? '■ Stop' : '● Record';
   $('mainKey').textContent = rec ? 'Esc' : 'Enter';
@@ -163,6 +169,7 @@ function stop(cancel) {
 
 /** Leave without recording (ready state, or discard while recording). */
 function cancel() {
+  if (phase === 'post') return recordo.invoke('session:dismiss');
   if (phase === 'recording') return stop(true);
   release();
   recordo.invoke('recorder:cancel');
@@ -172,8 +179,18 @@ $('main').addEventListener('click', () => (phase === 'recording' ? stop(false) :
 $('cancel').addEventListener('click', cancel);
 recordo.on('recorder:start', begin);
 recordo.on('recorder:stop', () => stop(false));
+// After recording, main drives the theme: post (pulsing yellow) / done (flash -> neutral).
+recordo.on('session:theme', ({ theme, label }) => {
+  if (theme === 'post' || theme === 'done') {
+    if (phase !== 'post') setPhase('post');
+    applyTheme(theme);
+    $('info').textContent = label || '';
+    $('info').title = label || '';
+  }
+});
 // Only reached when the bar has focus; normally main owns Enter/Esc globally.
 document.addEventListener('keydown', (e) => {
+  if (phase === 'post' || phase === 'stopping') return;
   if (e.key === 'Enter' && phase !== 'recording') begin();
   if (e.key === 'Escape') (phase === 'recording' ? stop(false) : cancel());
 });

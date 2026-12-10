@@ -4,28 +4,35 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob: mediastream:">
 <title>Recordo – recording</title>
+<link rel="stylesheet" href="theme.css">
 <style>
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none;
     font: 13px/1 "Segoe UI", system-ui, sans-serif; color: #eee; }
-  .bar { -webkit-app-region: drag; display: flex; align-items: center; gap: 9px; height: 100%; box-sizing: border-box;
-    padding: 0 6px 0 14px; border-radius: 10px; background: rgba(24, 24, 28, 0.94); border: 1px solid #3a3a42; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: #777; flex: none; }
-  .bar.ready .dot { background: #ff3b3b; }
-  .bar.recording .dot { background: #ff3b3b; animation: pulse 1.2s infinite; }
-  @keyframes pulse { 50% { opacity: 0.3; } }
+  .bar { -webkit-app-region: drag; position: relative; display: flex; align-items: center; gap: 9px; height: 100%;
+    box-sizing: border-box; padding: 0 6px 0 14px; border-radius: 10px; background: rgba(24, 24, 28, 0.94); }
+  /* Themed outline of the bar itself */
+  .bar::after { content: ''; position: absolute; inset: 0; border-radius: 10px; border: 1.5px solid var(--accent);
+    opacity: 0.7; pointer-events: none; transition: border-color 0.3s; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); flex: none; transition: background 0.3s; }
+  body.theme-recording .dot { animation: post-pulse 1.2s infinite; }
+  body.theme-post .dot, body.theme-post .bar::after { animation: post-pulse 1.6s ease-in-out infinite; }
+  body.theme-done.flash .bar::after { opacity: 1; animation: done-flash-border 1.6s ease-out forwards; }
+  body.theme-done.flash .dot { animation: done-flash 1.6s ease-out forwards; }
   #time { font-variant-numeric: tabular-nums; min-width: 40px; }
   #info { color: #999; font-size: 11px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.theme-post #info, body.theme-done #info { color: var(--accent); font-size: 12px; }
   button { -webkit-app-region: no-drag; border: 0; border-radius: 7px; height: 30px; padding: 0 10px; cursor: pointer;
     font: inherit; color: #fff; background: #3a3a42; white-space: nowrap; }
-  button:hover:not(:disabled) { background: #4a4a54; }
+  button:hover:not(:disabled) { filter: brightness(1.15); }
   button:disabled { opacity: 0.5; cursor: default; }
-  #main { background: #e5383b; font-weight: 600; }
-  #main:hover:not(:disabled) { background: #ff4d50; }
+  #main { background: var(--accent-strong); color: var(--accent-text); font-weight: 600; transition: background 0.3s, color 0.3s; }
+  #cancel { color: var(--accent); }
+  .bar.post #main { display: none; }
   kbd { font: 10px/1 "Segoe UI", system-ui, sans-serif; padding: 2px 4px; margin-left: 4px; border-radius: 3px;
-    background: rgba(0, 0, 0, 0.25); font-weight: 400; }
+    background: rgba(0, 0, 0, 0.18); font-weight: 400; }
 </style>
 </head>
-<body>
+<body class="theme-ready">
   <div class="bar preparing" id="bar">
     <span class="dot"></span>
     <span id="time">…</span>
@@ -33,6 +40,7 @@
     <button id="main" disabled><span id="mainLabel">● Record</span><kbd id="mainKey">Enter</kbd></button>
     <button id="cancel" title="Cancel (Esc)">✕</button>
   </div>
+  <script src="theme.js"></script>
   <script src="toolbar.js"></script>
 </body>
 </html>

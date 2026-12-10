@@ -2,11 +2,23 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<link rel="stylesheet" href="theme.css">
 <style>
   html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
-  div { position: fixed; inset: 0; border: 2px dashed #ff3b3b; box-sizing: border-box; }
+  /* Darkens everything outside the region while it waits for Enter; the region stays untouched. */
+  #dim { position: fixed; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.62); opacity: 0; transition: opacity 0.25s; }
+  body.theme-ready #dim { opacity: 1; }
+  #outline { position: fixed; box-sizing: border-box; border: 2px solid var(--accent); border-radius: 3px;
+    box-shadow: 0 0 10px var(--glow); transition: border-color 0.3s, box-shadow 0.3s; }
+  body.theme-post #outline { animation: post-pulse 1.6s ease-in-out infinite; }
+  body.theme-done.flash #outline { animation: done-flash-border 1.6s ease-out forwards; }
 </style>
 </head>
-<body><div></div></body>
+<body class="theme-ready">
+  <div id="dim"></div>
+  <div id="outline"></div>
+  <script src="theme.js"></script>
+  <script src="frame.js"></script>
+</body>
 </html>

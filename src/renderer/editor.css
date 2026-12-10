@@ -28,4 +28,6 @@ a { color: #8ea1ff; }
 #gifOpts { display: inline-flex; gap: 14px; }
 [hidden] { display: none !important; }
 #status.ok { color: #57d98a; }
+.spacer { flex: 1; }
+#closing { font-size: 12px; }
 #status.err { color: #ff6b6b; }

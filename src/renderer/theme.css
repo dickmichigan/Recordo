@@ -1,0 +1,18 @@
+/* Session colour themes shared by the outline (frame.html) and the control bar (toolbar.html).
+   ready: soft white-green, waiting for Enter  ·  recording: red
+   post: pulsing soft yellow while the clip is processed/edited
+   done: bright flash after a copy/export, fading to a dark neutral white */
+body { --accent: #c4f2cf; --accent-strong: #b5ecc3; --accent-text: #123b22; --glow: rgba(196, 242, 207, 0.45); }
+body.theme-recording { --accent: #ff4040; --accent-strong: #e5383b; --accent-text: #fff; --glow: rgba(255, 64, 64, 0.35); }
+body.theme-post { --accent: #f3de8a; --accent-strong: #f0d773; --accent-text: #3a2f0c; --glow: rgba(243, 222, 138, 0.5); }
+body.theme-done { --accent: #a8a8a2; --accent-strong: #9a9a95; --accent-text: #161614; --glow: rgba(168, 168, 162, 0); }
+
+@keyframes post-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes done-flash {
+  0% { border-color: #ffffff; background-color: #ffffff; box-shadow: 0 0 22px 6px rgba(255, 255, 255, 0.95); }
+  100% { border-color: var(--accent); box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); }
+}
+@keyframes done-flash-border {
+  0% { border-color: #ffffff; box-shadow: 0 0 22px 6px rgba(255, 255, 255, 0.95); }
+  100% { border-color: var(--accent); box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); }
+}

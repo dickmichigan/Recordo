@@ -17,6 +17,7 @@ function defaults() {
     mic: false, // default microphone
     startImmediately: false, // false: wait for Enter / Record after selecting a region
     afterRecording: 'editor', // 'editor' | 'copy-mp4' | 'copy-gif'
+    editorAutoCloseSec: 30, // close the editor after this long idle following a copy/export; 0 = never
     outputDir: path.join(app.getPath('videos'), 'Recordo'),
     discordLimitMB: 10,
     gifFps: 15,
@@ -80,4 +81,4 @@ function set(patch) {
   return current;
 }
 
-module.exports = { load, get, set, file: () => file };
+module.exports = { load, get, set, defaults, file: () => file };

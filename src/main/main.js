@@ -29,6 +29,8 @@ let tray = null;
 let state = 'idle'; // idle | selecting | ready | recording | finishing
 let overlays = [];
 let rec = null; // active recording
+let post = null; // outline + bar kept after recording while its clip is being edited/exported
+let settingsWin = null;
 const clips = new Map(); // webContents id of editor -> clip
 let nextId = 1;
 let sessionKeys = []; // Enter/Esc, only while a region is ready or recording
@@ -69,16 +71,39 @@ function notify(title, body) {
 
 // ---------------------------------------------------------------- hotkey + tray
 
+function tryRegister(key) {
+  try { return globalShortcut.register(key, onHotkey); } catch { return false; }
+}
+
 function registerHotkey() {
-  globalShortcut.unregisterAll();
   const key = config.get().hotkey;
-  let ok = false;
-  try { ok = globalShortcut.register(key, onHotkey); } catch { ok = false; }
-  if (!ok) {
+  if (!tryRegister(key)) {
     notify('Recordo: hotkey unavailable',
-      `Couldn't register ${key} (another app may own it). Use the tray icon, or set "hotkey" in ${config.file()} and restart.`);
+      `Couldn't register ${key} (another app may own it). Use the tray icon, or pick another hotkey in Settings.`);
   }
 }
+
+/** Switches the global hotkey; keeps the old one if the new one can't be registered. */
+function changeHotkey(key) {
+  const old = config.get().hotkey;
+  if (key === old) {
+    if (!globalShortcut.isRegistered(old)) tryRegister(old);
+    return { ok: true };
+  }
+  if (globalShortcut.isRegistered(old)) globalShortcut.unregister(old);
+  if (!tryRegister(key)) {
+    tryRegister(old);
+    return { ok: false, error: `${key} is taken by another app or isn't a valid shortcut.` };
+  }
+  config.set({ hotkey: key });
+  updateTray();
+  return { ok: true };
+}
+
+// In dev (npm start / run.bat) the login item must launch electron.exe *with this app's path*.
+const loginItemOpts = () => (app.isPackaged ? {} : { path: process.execPath, args: [app.getAppPath()] });
+const getLaunchAtLogin = () => app.getLoginItemSettings(loginItemOpts()).openAtLogin;
+const setLaunchAtLogin = (on) => app.setLoginItemSettings({ openAtLogin: !!on, ...loginItemOpts() });
 
 function onHotkey() {
   if (state === 'idle') startSelection();
@@ -107,6 +132,7 @@ function createTray() {
 function setCfg(patch) {
   config.set(patch);
   updateTray();
+  if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send('settings:changed');
 }
 
 function updateTray() {
@@ -116,7 +142,6 @@ function updateTray() {
   tray.setImage(makeTrayIcon(recording));
   tray.setToolTip(recording ? 'Recordo — recording (click to stop)'
     : state === 'ready' ? 'Recordo — ready (click or Enter to record)' : 'Recordo — click to record a region');
-  const radio = (key, value, label) => ({ label, type: 'radio', checked: cfg[key] === value, click: () => setCfg({ [key]: value }) });
   const top = recording
     ? [{ label: 'Stop recording', accelerator: cfg.hotkey, registerAccelerator: false, click: stopRecording }]
     : state === 'ready'
@@ -126,31 +151,18 @@ function updateTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     ...top,
     { type: 'separator' },
-    { label: 'Frame rate', submenu: [15, 30, 60].map((f) => radio('fps', f, `${f} fps`)) },
     {
-      label: 'Record system audio (default output)', type: 'checkbox', checked: cfg.audio, visible: process.platform === 'win32',
+      label: 'Record system audio', type: 'checkbox', checked: cfg.audio, visible: process.platform === 'win32',
       click: (mi) => setCfg({ audio: mi.checked }),
     },
-    { label: 'Record microphone (default input)', type: 'checkbox', checked: cfg.mic, click: (mi) => setCfg({ mic: mi.checked }) },
+    { label: 'Record microphone', type: 'checkbox', checked: cfg.mic, click: (mi) => setCfg({ mic: mi.checked }) },
     {
       label: 'Start recording immediately', type: 'checkbox', checked: cfg.startImmediately,
       click: (mi) => setCfg({ startImmediately: mi.checked }),
     },
-    {
-      label: 'After recording',
-      submenu: [
-        radio('afterRecording', 'editor', 'Open editor'),
-        radio('afterRecording', 'copy-mp4', 'Copy MP4 to clipboard (Discord-sized)'),
-        radio('afterRecording', 'copy-gif', 'Copy GIF to clipboard (Discord-sized)'),
-      ],
-    },
-    {
-      label: 'Launch at login', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
-      click: (mi) => app.setLoginItemSettings({ openAtLogin: mi.checked }),
-    },
     { type: 'separator' },
+    { label: 'Settings…', click: openSettings },
     { label: 'Open recordings folder', click: () => { fs.mkdirSync(cfg.outputDir, { recursive: true }); shell.openPath(cfg.outputDir); } },
-    { label: 'Open settings file', click: () => shell.openPath(config.file()) },
     { type: 'separator' },
     { label: 'Quit Recordo', click: () => app.quit() },
   ]));
@@ -160,6 +172,7 @@ function updateTray() {
 
 function startSelection() {
   if (state !== 'idle') return onHotkey();
+  destroyPost(); // a new recording replaces the previous clip's outline
   state = 'selecting';
   const active = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   for (const d of screen.getAllDisplays()) {
@@ -251,7 +264,7 @@ function startSession(display, rectIn, overrides = {}) {
     },
     file, out: fs.createWriteStream(file), abs,
   };
-  rec.frame = createFrameWindow(abs, display.bounds);
+  rec.frame = createFrameWindow(display, rect);
   rec.toolbar = createToolbarWindow(abs, display.bounds);
   state = 'ready';
   if (!rec.job.startImmediately) {
@@ -266,24 +279,41 @@ function beginRecording() {
   if (state === 'ready' && rec?.toolbar && !rec.toolbar.isDestroyed()) rec.toolbar.webContents.send('recorder:start');
 }
 
-/** Red border just *outside* the recorded area, click-through and hidden from capture. */
-function createFrameWindow(abs, db) {
-  const B = 3;
-  const x = Math.max(db.x, abs.x - B);
-  const y = Math.max(db.y, abs.y - B);
-  const r = Math.min(db.x + db.width, abs.x + abs.width + B);
-  const btm = Math.min(db.y + db.height, abs.y + abs.height + B);
+/**
+ * Full-display, click-through layer: dims everything outside the region while it waits
+ * for Enter, and draws the themed outline just outside the region. Hidden from capture.
+ */
+function createFrameWindow(display, rect) {
+  const db = display.bounds;
   const win = new BrowserWindow({
-    x, y, width: r - x, height: btm - y, frame: false, transparent: true, resizable: false, movable: false,
+    ...db, frame: false, transparent: true, resizable: false, movable: false,
     focusable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, show: false,
     enableLargerThanScreen: true, webPreferences: webPrefs(),
   });
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setIgnoreMouseEvents(true);
   win.setContentProtection(true);
-  win.loadFile(path.join(RENDERER, 'frame.html'));
-  win.once('ready-to-show', () => { win.setBounds({ x, y, width: r - x, height: btm - y }); win.showInactive(); });
+  win.setBounds(db);
+  win.loadFile(path.join(RENDERER, 'frame.html'), {
+    query: { x: String(rect.x), y: String(rect.y), w: String(rect.width), h: String(rect.height) },
+  });
+  win.once('ready-to-show', () => { win.setBounds(db); win.showInactive(); });
   return win;
+}
+
+/** Sends a colour theme to the outline + bar: ready | recording | post | done. */
+function setTheme(s, theme, label = '') {
+  if (!s) return;
+  for (const w of [s.frame, s.toolbar]) {
+    if (w && !w.isDestroyed()) w.webContents.send('session:theme', { theme, label });
+  }
+}
+
+function destroyPost(p = post) {
+  if (!p) return;
+  clearTimeout(p.timer);
+  for (const w of [p.toolbar, p.frame]) if (w && !w.isDestroyed()) w.destroy();
+  if (post === p) post = null;
 }
 
 /** Small control bar; it also hosts the capture/encode pipeline (toolbar.js). */
@@ -307,6 +337,7 @@ function createToolbarWindow(abs, db) {
   });
   win.on('closed', () => {
     if (rec && rec.toolbar === win) abortRecording('Recording window was closed.');
+    else if (post && post.toolbar === win) destroyPost(post);
   });
   return win;
 }
@@ -344,7 +375,11 @@ ipcMain.handle('recorder:started', (e) => {
   if (!fromToolbar(e) || state !== 'ready') return;
   state = 'recording';
   setSessionKeys({ Escape: stopRecording });
+  setTheme(rec, 'recording');
   updateTray();
+});
+ipcMain.handle('session:dismiss', (e) => {
+  if (post && post.toolbar && !post.toolbar.isDestroyed() && e.sender === post.toolbar.webContents) destroyPost(post);
 });
 ipcMain.on('recorder:chunk', (e, chunk) => { if (fromToolbar(e)) rec.out.write(Buffer.from(chunk)); });
 ipcMain.handle('recorder:cancel', (e) => { if (fromToolbar(e)) setImmediate(() => abortRecording(null)); });
@@ -357,7 +392,11 @@ async function finishRecording({ durationMs, width, height, hasAudio }) {
   const r = rec;
   rec = null;
   setSessionKeys({});
-  destroyRecWindows(r);
+  destroyPost();
+  // Keep the outline + bar up (pulsing yellow) while the clip is processed and edited.
+  const p = { frame: r.frame, toolbar: r.toolbar };
+  post = p;
+  setTheme(p, 'post', 'Processing…');
   await endStream(r.out);
   updateTray();
 
@@ -373,7 +412,7 @@ async function finishRecording({ durationMs, width, height, hasAudio }) {
   state = 'idle';
   updateTray();
 
-  const clip = { id: r.job.id, file, durationMs, width, height, hasAudio: !!hasAudio };
+  const clip = { id: r.job.id, file, durationMs, width, height, hasAudio: !!hasAudio, post: p };
   if (SELFTEST) return selfTestExports(clip);
   const after = config.get().afterRecording;
   if (after === 'copy-mp4' || after === 'copy-gif') quickCopy(clip, after === 'copy-gif' ? 'gif' : 'mp4');
@@ -418,9 +457,13 @@ async function exportClip(clip, opts) {
 
 async function quickCopy(clip, format) {
   try {
+    setTheme(clip.post, 'post', 'Encoding…');
     const res = await exportClip(clip, { format, discord: true });
     await copyFileToClipboard(res.path);
     fs.rmSync(clip.file, { force: true });
+    setTheme(clip.post, 'done', `Copied ✓ ${fmtSize(res.size)}`);
+    // No editor to close in this mode, so let the outline go after a moment.
+    if (clip.post) clip.post.timer = setTimeout(() => destroyPost(clip.post), 4000);
     notify('Copied to clipboard', `${res.name} (${fmtSize(res.size)}) — paste into Discord with Ctrl+V.`);
   } catch (err) {
     notify('Recordo: export failed', err.message.split('\n')[0]);
@@ -441,10 +484,13 @@ function openEditor(clip) {
   clips.set(wcId, clip);
   win.loadFile(path.join(RENDERER, 'editor.html'));
   win.once('ready-to-show', () => { win.show(); win.focus(); });
+  setTheme(clip.post, 'post', 'Editing clip');
   win.on('closed', () => {
+    destroyPost(clip.post);
     clips.delete(wcId);
     setTimeout(() => fs.rm(clip.file, { force: true }, () => {}), 500);
   });
+  return win;
 }
 
 ipcMain.handle('editor:get', (e) => {
@@ -453,7 +499,9 @@ ipcMain.handle('editor:get', (e) => {
   const cfg = config.get();
   return {
     ...clip, fileUrl: pathToFileURL(clip.file).href,
+    post: undefined, // windows don't serialize
     discordLimitMB: cfg.discordLimitMB, gifFps: cfg.gifFps, gifMaxWidth: cfg.gifMaxWidth,
+    editorAutoCloseSec: cfg.editorAutoCloseSec,
   };
 });
 
@@ -470,11 +518,85 @@ ipcMain.handle('editor:export', async (e, opts) => {
     if (res.canceled || !res.filePath) return { canceled: true };
     dest = res.filePath;
   }
-  const result = await exportClip(clip, {
-    ...opts, dest, onProgress: (p) => !e.sender.isDestroyed() && e.sender.send('editor:progress', p),
+  setTheme(clip.post, 'post', 'Encoding…');
+  try {
+    const result = await exportClip(clip, {
+      ...opts, dest, onProgress: (p) => !e.sender.isDestroyed() && e.sender.send('editor:progress', p),
+    });
+    if (opts.action === 'copy') await copyFileToClipboard(result.path);
+    setTheme(clip.post, 'done', opts.action === 'copy' ? 'Copied ✓' : 'Saved ✓');
+    return result;
+  } catch (err) {
+    setTheme(clip.post, 'post', 'Export failed');
+    throw err;
+  }
+});
+
+ipcMain.handle('editor:open-settings', () => openSettings());
+
+// ---------------------------------------------------------------- settings window
+
+function openSettings() {
+  if (settingsWin && !settingsWin.isDestroyed()) {
+    settingsWin.show();
+    settingsWin.focus();
+    return;
+  }
+  settingsWin = new BrowserWindow({
+    width: 620, height: 760, minWidth: 520, minHeight: 500, show: false,
+    title: 'Recordo Settings', backgroundColor: '#17181c', autoHideMenuBar: true,
+    webPreferences: webPrefs(),
   });
-  if (opts.action === 'copy') await copyFileToClipboard(result.path);
-  return result;
+  settingsWin.setMenuBarVisibility(false);
+  settingsWin.loadFile(path.join(RENDERER, 'settings.html'));
+  settingsWin.once('ready-to-show', () => { settingsWin.show(); settingsWin.focus(); });
+  settingsWin.on('closed', () => {
+    settingsWin = null;
+    // A hotkey capture may have been interrupted by closing the window.
+    if (!globalShortcut.isRegistered(config.get().hotkey)) tryRegister(config.get().hotkey);
+  });
+}
+
+const fromSettings = (e) => settingsWin && !settingsWin.isDestroyed() && e.sender === settingsWin.webContents;
+const SETTING_KEYS = ['fps', 'audio', 'mic', 'startImmediately', 'afterRecording', 'editorAutoCloseSec',
+  'outputDir', 'discordLimitMB', 'gifFps', 'gifMaxWidth'];
+
+ipcMain.handle('settings:get', () => ({
+  ...config.get(), launchAtLogin: getLaunchAtLogin(), platform: process.platform, file: config.file(),
+}));
+ipcMain.handle('settings:set', (e, patch) => {
+  if (!fromSettings(e)) return { ok: false };
+  if ('launchAtLogin' in patch) setLaunchAtLogin(patch.launchAtLogin);
+  const clean = Object.fromEntries(Object.entries(patch).filter(([k]) => SETTING_KEYS.includes(k)));
+  if (Object.keys(clean).length) { config.set(clean); updateTray(); }
+  return { ok: true };
+});
+ipcMain.handle('settings:hotkey', (e, key) => (fromSettings(e) ? changeHotkey(key) : { ok: false }));
+// While the settings window records a new shortcut, the current one must not fire.
+ipcMain.handle('settings:suspend-hotkey', (e, suspend) => {
+  if (!fromSettings(e)) return;
+  const key = config.get().hotkey;
+  if (suspend) { if (globalShortcut.isRegistered(key)) globalShortcut.unregister(key); } else if (!globalShortcut.isRegistered(key)) tryRegister(key);
+});
+ipcMain.handle('settings:browse', async (e) => {
+  if (!fromSettings(e)) return null;
+  const res = await dialog.showOpenDialog(settingsWin, {
+    defaultPath: config.get().outputDir, properties: ['openDirectory', 'createDirectory'],
+  });
+  return res.canceled ? null : res.filePaths[0];
+});
+ipcMain.handle('settings:open-folder', () => {
+  const dir = config.get().outputDir;
+  fs.mkdirSync(dir, { recursive: true });
+  return shell.openPath(dir);
+});
+ipcMain.handle('settings:open-file', () => shell.openPath(config.file()));
+ipcMain.handle('settings:reset', (e) => {
+  if (!fromSettings(e)) return;
+  const d = config.defaults();
+  config.set(Object.fromEntries(SETTING_KEYS.map((k) => [k, d[k]])));
+  updateTray();
+  return changeHotkey(d.hotkey);
 });
 
 ipcMain.handle('editor:reveal', (_e, p) => shell.showItemInFolder(p));
@@ -494,24 +616,30 @@ function runSelfTest() {
     if (state !== 'ready') return fail(`expected ready state, got ${state}`);
     if (rec.out.bytesWritten > 0) return fail('recording started before Enter');
     console.log('[selftest] still waiting after 2 s, nothing recorded: ok. Pressing Enter.');
-    if (process.env.RECORDO_SNAP) snapToolbar(path.join(process.env.RECORDO_SNAP, 'toolbar-ready.png'));
+    snap(rec.toolbar, 'toolbar-ready');
+    snap(rec.frame, 'frame-ready');
     sessionKeys.includes('Enter') ? beginRecording() : rec.toolbar.webContents.send('recorder:start');
     setTimeout(async () => {
       if (state !== 'recording') return fail(`expected recording state, got ${state}`);
       console.log(`[selftest] recording, session keys: ${sessionKeys.join(', ')}`);
       const audioSrc = await rec.toolbar.webContents.executeJavaScript("document.getElementById('info').title");
       console.log(`[selftest] audio sources: ${audioSrc}`);
-      if (process.env.RECORDO_SNAP) await snapToolbar(path.join(process.env.RECORDO_SNAP, 'toolbar-recording.png'));
+      await snap(rec.toolbar, 'toolbar-recording');
+      await snap(rec.frame, 'frame-recording');
       stopRecording(); // what Esc does while recording
     }, 3000);
   }, 2000);
   setTimeout(() => fail('timed out'), 120000);
 }
 
-async function snapToolbar(file) {
-  const img = await rec.toolbar.webContents.capturePage();
-  fs.writeFileSync(file, img.toPNG());
+/** Saves a window screenshot when RECORDO_SNAP names a folder. */
+async function snap(win, name) {
+  if (!process.env.RECORDO_SNAP || !win || win.isDestroyed()) return;
+  const img = await win.webContents.capturePage();
+  fs.writeFileSync(path.join(process.env.RECORDO_SNAP, `${name}.png`), img.toPNG());
 }
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function selfTestExports(clip) {
   console.log('[selftest] recorded', JSON.stringify({ ...clip, size: fs.statSync(clip.file).size }));
@@ -519,6 +647,9 @@ async function selfTestExports(clip) {
   fs.rmSync(outDir, { recursive: true, force: true });
   const audioOf = async (f) => /Audio:/.test(await ffmpeg.describe(f));
   try {
+    if (!clip.post || clip.post.toolbar.isDestroyed()) throw new Error('outline/bar should stay up after recording');
+    await wait(300);
+    await snap(clip.post.toolbar, 'toolbar-post');
     if (!clip.hasAudio) throw new Error('recording has no audio track');
     const cases = [
       ['mp4', false, false], ['mp4', true, false], ['mp4', false, true], ['gif', true, false],
@@ -534,6 +665,33 @@ async function selfTestExports(clip) {
     }
     await copyFileToClipboard(path.join(outDir, 'out-discord.mp4'));
     console.log('[selftest] clipboard copy ok');
+
+    setTheme(clip.post, 'done', 'Copied ✓');
+    await wait(120);
+    await snap(clip.post.toolbar, 'toolbar-done-flash');
+    await wait(2000);
+    await snap(clip.post.toolbar, 'toolbar-done');
+    await snap(clip.post.frame, 'frame-done');
+
+    // Editor: export, then it should close itself after the idle timeout, taking the outline with it.
+    config.set({ editorAutoCloseSec: 3 });
+    const editor = openEditor(clip);
+    await new Promise((r) => editor.once('ready-to-show', r));
+    await wait(1200);
+    await snap(editor, 'editor');
+    const closed = new Promise((r) => editor.once('closed', r));
+    const t0 = Date.now();
+    await editor.webContents.executeJavaScript("document.getElementById('save').click()");
+    const result = await Promise.race([closed.then(() => 'closed'), wait(30000).then(() => 'timeout')]);
+    if (result !== 'closed') throw new Error('editor did not auto-close');
+    console.log(`[selftest] editor auto-closed ${((Date.now() - t0) / 1000).toFixed(1)} s after Save (timeout 3 s + encode)`);
+    if (post) throw new Error('outline should close with the editor');
+    console.log('[selftest] outline closed with editor: ok');
+
+    openSettings();
+    await new Promise((r) => settingsWin.once('ready-to-show', r));
+    await wait(800);
+    await snap(settingsWin, 'settings');
     console.log('[selftest] PASS');
     app.exit(0);
   } catch (err) {

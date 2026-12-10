@@ -4,6 +4,7 @@ const video = $('video');
 let duration = 0;
 let busy = false;
 let lastPath = null;
+let info = null;
 
 const fmt = () => document.querySelector('input[name=fmt]:checked').value;
 const num = (el) => Math.max(0, parseFloat(el.value) || 0);
@@ -28,7 +29,7 @@ function setDuration(d) {
 }
 
 async function init() {
-  const info = await recordo.invoke('editor:get');
+  info = await recordo.invoke('editor:get');
   if (!info) return setStatus('Recording not found.', 'err');
   document.title = `Recordo — ${info.width}×${info.height}, ${(info.durationMs / 1000).toFixed(1)} s`;
   $('limit').textContent = info.discordLimitMB;
@@ -67,6 +68,7 @@ for (const r of document.querySelectorAll('input[name=fmt]')) {
 async function run(action) {
   if (busy) return;
   busy = true;
+  disarmAutoClose();
   for (const b of document.querySelectorAll('.actions button')) b.disabled = true;
   $('reveal').hidden = true;
   setStatus('Encoding…');
@@ -78,6 +80,7 @@ async function run(action) {
     });
     if (res.canceled) return setStatus('');
     lastPath = res.path;
+    armAutoClose();
     $('reveal').hidden = false;
     setStatus(action === 'copy'
       ? `Copied ${res.name} (${fmtSize(res.size)}) — paste with Ctrl+V`
@@ -89,6 +92,35 @@ async function run(action) {
     for (const b of document.querySelectorAll('.actions button')) b.disabled = false;
   }
 }
+
+// ---- auto-close: after a successful copy/export, close once the user has been idle long enough.
+let closeTimer = null;
+let lastActivity = Date.now();
+
+async function armAutoClose() {
+  disarmAutoClose();
+  const fresh = await recordo.invoke('editor:get'); // pick up a changed setting
+  const sec = Number(fresh && fresh.editorAutoCloseSec) || 0;
+  if (sec <= 0) return;
+  lastActivity = Date.now();
+  closeTimer = setInterval(() => {
+    const left = sec - (Date.now() - lastActivity) / 1000;
+    if (left <= 0) window.close();
+    else $('closing').textContent = left <= 10 ? `Closing in ${Math.ceil(left)} s — move the mouse to keep open` : '';
+  }, 250);
+}
+
+function disarmAutoClose() {
+  clearInterval(closeTimer);
+  closeTimer = null;
+  $('closing').textContent = '';
+}
+
+for (const ev of ['mousemove', 'mousedown', 'keydown', 'wheel', 'touchstart']) {
+  window.addEventListener(ev, () => { lastActivity = Date.now(); if (closeTimer) $('closing').textContent = ''; }, { passive: true });
+}
+
+$('settings').onclick = () => recordo.invoke('editor:open-settings');
 
 recordo.on('editor:progress', (p) => busy && setStatus(`Encoding… ${Math.round(p * 100)}%`));
 $('copy').onclick = () => run('copy');

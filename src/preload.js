@@ -1,7 +1,7 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 
-const ok = (ch) => /^(overlay|recorder|editor):/.test(ch);
+const ok = (ch) => /^(overlay|recorder|editor|session|settings):/.test(ch);
 
 contextBridge.exposeInMainWorld('recordo', {
   platform: process.platform,
