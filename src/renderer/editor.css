@@ -1,0 +1,31 @@
+:root { color-scheme: dark; --bg: #17181c; --panel: #212228; --line: #33343c; --text: #e8e8ec; --muted: #9a9aa6; --accent: #5865f2; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--bg); color: var(--text);
+  font: 13px/1.4 "Segoe UI", system-ui, -apple-system, sans-serif; }
+.stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
+  background: #0d0d10 repeating-conic-gradient(#121216 0 25%, #0d0d10 0 50%) 0 0 / 24px 24px; border-radius: 10px; overflow: hidden; }
+video { max-width: 100%; max-height: 100%; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 12px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 10px; }
+label { display: inline-flex; align-items: center; gap: 6px; }
+input[type=number] { width: 72px; }
+input, select { background: #2b2c33; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; }
+button { border: 1px solid var(--line); background: #2b2c33; color: var(--text); border-radius: 7px; padding: 7px 14px; font: inherit; cursor: pointer; }
+button:hover:not(:disabled) { background: #363741; }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button.primary:hover:not(:disabled) { background: #6b76ff; }
+button.ghost { padding: 4px 8px; font-size: 12px; }
+.muted { color: var(--muted); }
+a { color: #8ea1ff; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg label { gap: 0; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg span { padding: 6px 14px; cursor: pointer; }
+.seg input:checked + span { background: var(--accent); color: #fff; }
+.seg input:focus-visible + span { outline: 2px solid #fff; outline-offset: -2px; }
+#gifOpts { display: inline-flex; gap: 14px; }
+#gifOpts[hidden] { display: none; }
+#status.ok { color: #57d98a; }
+#status.err { color: #ff6b6b; }

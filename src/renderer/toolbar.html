@@ -1,0 +1,34 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob: mediastream:">
+<title>Recordo – recording</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none;
+    font: 13px/1 "Segoe UI", system-ui, sans-serif; color: #eee; }
+  .bar { -webkit-app-region: drag; display: flex; align-items: center; gap: 10px; height: 100%; box-sizing: border-box;
+    padding: 0 6px 0 14px; border-radius: 10px; background: rgba(24, 24, 28, 0.94); border: 1px solid #3a3a42; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #ff3b3b; animation: pulse 1.2s infinite; }
+  .bar.starting .dot { background: #888; animation: none; }
+  @keyframes pulse { 50% { opacity: 0.3; } }
+  #time { font-variant-numeric: tabular-nums; min-width: 40px; }
+  #dims { color: #999; font-size: 11px; flex: 1; }
+  button { -webkit-app-region: no-drag; border: 0; border-radius: 7px; height: 30px; padding: 0 12px; cursor: pointer;
+    font: inherit; color: #fff; background: #3a3a42; }
+  button:hover { background: #4a4a54; }
+  #stop { background: #e5383b; font-weight: 600; }
+  #stop:hover { background: #ff4d50; }
+</style>
+</head>
+<body>
+  <div class="bar starting" id="bar">
+    <span class="dot"></span>
+    <span id="time">00:00</span>
+    <span id="dims"></span>
+    <button id="stop" title="Stop and finish (same hotkey)">■ Stop</button>
+    <button id="cancel" title="Discard recording">✕</button>
+  </div>
+  <script src="toolbar.js"></script>
+</body>
+</html>

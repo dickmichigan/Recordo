@@ -1,0 +1,44 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; media-src file: blob:">
+<title>Recordo</title>
+<link rel="stylesheet" href="editor.css">
+</head>
+<body>
+  <div class="stage"><video id="video" controls loop autoplay></video></div>
+
+  <section class="row trim">
+    <label>Start <input id="start" type="number" step="0.1" min="0" value="0"> s</label>
+    <button id="setStart" class="ghost" title="Use current playhead position">⇤ playhead</button>
+    <label>End <input id="end" type="number" step="0.1" min="0"> s</label>
+    <button id="setEnd" class="ghost" title="Use current playhead position">playhead ⇥</button>
+    <span id="len" class="muted"></span>
+  </section>
+
+  <section class="row opts">
+    <div class="seg" role="radiogroup" aria-label="Format">
+      <label><input type="radio" name="fmt" value="mp4" checked><span>MP4</span></label>
+      <label><input type="radio" name="fmt" value="gif"><span>GIF</span></label>
+      <label><input type="radio" name="fmt" value="webm"><span>WebM</span></label>
+    </div>
+    <label class="chk"><input type="checkbox" id="discord" checked> Fit for Discord (≤ <span id="limit">10</span> MB)</label>
+    <span id="gifOpts" hidden>
+      <label>FPS <select id="gifFps"><option>10</option><option>15</option><option>20</option><option>30</option></select></label>
+      <label>Max width <select id="gifWidth">
+        <option value="0">Original</option><option>1280</option><option>960</option><option>720</option><option>480</option><option>360</option>
+      </select></label>
+    </span>
+  </section>
+
+  <section class="row actions">
+    <button id="copy" class="primary" title="Ctrl+C">Copy to clipboard</button>
+    <button id="save" title="Ctrl+S — saves to your Recordo folder">Save</button>
+    <button id="saveAs">Save as…</button>
+    <span id="status" class="muted"></span>
+    <a id="reveal" href="#" hidden>Show in folder</a>
+  </section>
+  <script src="editor.js"></script>
+</body>
+</html>
