@@ -488,7 +488,7 @@ function runSelfTest() {
   const fail = (msg) => { console.error('[selftest] FAIL', msg); app.exit(1); };
   state = 'selecting';
   startSession(d, { x: 50, y: 50, width: 641, height: 361 },
-    { startImmediately: false, audio: process.platform === 'win32', mic: true });
+    { startImmediately: false, audio: process.platform === 'win32', mic: process.env.RECORDO_MIC === '1' });
   console.log(`[selftest] ready state, session keys: ${sessionKeys.join(', ') || 'none'}`);
   setTimeout(() => {
     if (state !== 'ready') return fail(`expected ready state, got ${state}`);

@@ -37,11 +37,21 @@ function pickMime(withAudio) {
   return types.find((t) => MediaRecorder.isTypeSupported(t)) || '';
 }
 
+// Chromium applies voice-call processing (echo cancellation, noise suppression,
+// automatic gain control) to captured audio by default. On music, game or video
+// audio that causes warbling and pumping volume, so record the signal untouched.
+const RAW_AUDIO = {
+  echoCancellation: false,
+  noiseSuppression: false,
+  autoGainControl: false,
+  voiceIsolation: false,
+  channelCount: { ideal: 2 },
+  sampleRate: { ideal: 48000 },
+};
+
 async function getMic() {
   try {
-    return await navigator.mediaDevices.getUserMedia({
-      audio: { deviceId: 'default', echoCancellation: false, noiseSuppression: true, autoGainControl: false },
-    });
+    return await navigator.mediaDevices.getUserMedia({ audio: { deviceId: 'default', ...RAW_AUDIO } });
   } catch (err) {
     console.warn('microphone unavailable:', err);
     return null;
@@ -53,8 +63,10 @@ async function prepare() {
   if (!job) return;
   const display = await navigator.mediaDevices.getDisplayMedia({
     video: { frameRate: { ideal: job.fps, max: job.fps } },
-    audio: job.audio,
+    audio: job.audio ? { ...RAW_AUDIO, suppressLocalAudioPlayback: false } : false,
+    systemAudio: 'include',
   });
+  for (const t of display.getAudioTracks()) console.log('system audio settings', JSON.stringify(t.getSettings()));
   toStop.push(...display.getTracks());
   const mic = job.mic ? await getMic() : null;
   if (mic) toStop.push(...mic.getTracks());

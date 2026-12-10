@@ -50,7 +50,7 @@ async function toMp4(input, output, o) {
     const audio = o.hasAudio ? ['-c:a', 'aac', '-b:a', '160k'] : ['-an'];
     return run([...inputArgs(input, o), '-vf', EVEN, ...common, '-crf', '20', ...audio, output], prog);
   }
-  const audioK = o.hasAudio ? 96 : 0;
+  const audioK = o.hasAudio ? 128 : 0;
   const audio = o.hasAudio ? ['-c:a', 'aac', '-b:a', `${audioK}k`] : ['-an'];
   let factor = 0.92;
   for (let attempt = 0; attempt < 4; attempt++) {
