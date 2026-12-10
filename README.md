@@ -3,7 +3,8 @@
 A tiny tray app for recording a region of your screen and getting it into Discord (or anywhere) fast.
 
 1. Press **Ctrl + Shift + R**. (On macOS it's **Cmd + Shift + 6**.)
-2. Drag a box around what you want to record. A single click records the whole screen. Press **Esc** or right-click to cancel.
+2. Drag a box around what you want to record. A single click or **Enter** picks the whole screen your mouse is on. Press **Esc** or right-click to cancel.
+   For a quick full-screen recording, press **Ctrl + Shift + R**, then **Enter** twice. A fast double-tap works too.
 3. Everything outside the area stays dimmed, a soft green outline marks it, and a control bar appears, ready to record. Press **Enter** (or click **● Record**, or press the hotkey) to start. Press **Esc** or click **✕** to cancel.
    To skip this step, tick **Start recording immediately** in the tray menu.
 4. While recording, the outline and bar turn red and the bar shows a timer. Press **Esc** or the hotkey, or click **■ Stop**, to finish. Click **✕** to throw the recording away.

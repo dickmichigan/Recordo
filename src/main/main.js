@@ -26,14 +26,16 @@ if (!SELFTEST && !app.requestSingleInstanceLock()) {
 app.setAppUserModelId('com.recordo.app');
 
 let tray = null;
-let state = 'idle'; // idle | selecting | ready | recording | finishing
+let state = 'idle'; // idle | selecting | pending (region chosen, bar opening) | ready | recording | finishing
 let overlays = [];
 let rec = null; // active recording
 let post = null; // outline + bar kept after recording while its clip is being edited/exported
 let settingsWin = null;
 const clips = new Map(); // webContents id of editor -> clip
 let nextId = 1;
-let sessionKeys = []; // Enter/Esc, only while a region is ready or recording
+let sessionKeys = []; // Enter/Esc, only from region selection until recording stops
+let beginQueued = false; // Enter pressed while the session was still opening
+let cancelPending = false; // Esc pressed while the session was still opening
 
 const webPrefs = (extra = {}) => ({
   preload: PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: true, ...extra,
@@ -112,6 +114,28 @@ function onHotkey() {
   else if (state === 'recording') stopRecording();
 }
 
+/**
+ * Enter: while selecting, records the whole screen under the mouse; afterwards it starts
+ * recording. So hotkey -> Enter -> Enter records full screen, even when double-tapped.
+ */
+function onEnter() {
+  if (state === 'selecting') selectFullScreen();
+  else if (state === 'pending') beginQueued = true;
+  else if (state === 'ready') beginRecording();
+}
+
+function onEscape() {
+  if (state === 'selecting') cancelSelection();
+  else if (state === 'pending') { beginQueued = false; cancelPending = true; }
+  else if (state === 'ready') abortRecording(null);
+  else if (state === 'recording') stopRecording();
+}
+
+function selectFullScreen() {
+  const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  chooseRegion(d, { x: 0, y: 0, width: d.bounds.width, height: d.bounds.height });
+}
+
 /** Temporarily owns plain keys (Enter/Esc) system-wide; cleared when the session ends. */
 function setSessionKeys(map) {
   for (const k of sessionKeys) globalShortcut.unregister(k);
@@ -146,7 +170,7 @@ function updateTray() {
     ? [{ label: 'Stop recording', accelerator: cfg.hotkey, registerAccelerator: false, click: stopRecording }]
     : state === 'ready'
       ? [{ label: 'Start recording', accelerator: 'Enter', registerAccelerator: false, click: beginRecording },
-        { label: 'Cancel', accelerator: 'Esc', registerAccelerator: false, click: () => abortRecording(null) }]
+        { label: 'Cancel', accelerator: 'Esc', registerAccelerator: false, click: onEscape }]
       : [{ label: 'Record region…', accelerator: cfg.hotkey, registerAccelerator: false, enabled: state === 'idle', click: startSelection }];
   tray.setContextMenu(Menu.buildFromTemplate([
     ...top,
@@ -174,6 +198,9 @@ function startSelection() {
   if (state !== 'idle') return onHotkey();
   destroyPost(); // a new recording replaces the previous clip's outline
   state = 'selecting';
+  beginQueued = false;
+  cancelPending = false;
+  setSessionKeys({ Enter: onEnter, Escape: onEscape });
   const active = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   for (const d of screen.getAllDisplays()) {
     const win = new BrowserWindow({
@@ -202,6 +229,7 @@ function closeOverlays() {
 
 function cancelSelection() {
   closeOverlays();
+  setSessionKeys({});
   state = 'idle';
   updateTray();
 }
@@ -210,11 +238,20 @@ ipcMain.on('overlay:cancel', () => state === 'selecting' && cancelSelection());
 ipcMain.on('overlay:select', (_e, { displayId, rect }) => {
   if (state !== 'selecting') return;
   const display = screen.getAllDisplays().find((d) => String(d.id) === String(displayId));
-  closeOverlays();
   if (!display) return cancelSelection();
-  // Give the compositor a moment to remove the dimmed overlay before capture starts.
-  setTimeout(() => startSession(display, rect), 200);
+  chooseRegion(display, rect);
 });
+
+function chooseRegion(display, rect) {
+  if (state !== 'selecting') return;
+  state = 'pending';
+  closeOverlays();
+  // Give the compositor a moment to remove the dimmed overlay before capture starts.
+  setTimeout(() => {
+    if (cancelPending) { cancelPending = false; setSessionKeys({}); state = 'idle'; updateTray(); return; }
+    startSession(display, rect, beginQueued ? { startImmediately: true } : {});
+  }, 200);
+}
 
 // ---------------------------------------------------------------- recording
 
@@ -268,15 +305,19 @@ function startSession(display, rectIn, overrides = {}) {
   rec.toolbar = createToolbarWindow(abs, display.bounds);
   state = 'ready';
   if (!rec.job.startImmediately) {
-    const keys = setSessionKeys({ Enter: beginRecording, Escape: () => abortRecording(null) });
+    const keys = setSessionKeys({ Enter: onEnter, Escape: onEscape });
     // If Enter couldn't be claimed globally, focus the bar so its own key handler gets it.
     if (!keys.includes('Enter')) rec.focusToolbar = true;
   }
+  beginQueued = false;
   updateTray();
 }
 
 function beginRecording() {
-  if (state === 'ready' && rec?.toolbar && !rec.toolbar.isDestroyed()) rec.toolbar.webContents.send('recorder:start');
+  if (state !== 'ready' || !rec?.toolbar || rec.toolbar.isDestroyed()) return;
+  // Also remembered for the job, in case the bar's page hasn't loaded its listener yet.
+  rec.beginRequested = true;
+  rec.toolbar.webContents.send('recorder:start');
 }
 
 /**
@@ -370,11 +411,12 @@ async function abortRecording(message) {
 
 const fromToolbar = (e) => rec && rec.toolbar && !rec.toolbar.isDestroyed() && e.sender === rec.toolbar.webContents;
 
-ipcMain.handle('recorder:job', (e) => (fromToolbar(e) ? rec.job : null));
+ipcMain.handle('recorder:job', (e) => (fromToolbar(e)
+  ? { ...rec.job, startImmediately: rec.job.startImmediately || !!rec.beginRequested } : null));
 ipcMain.handle('recorder:started', (e) => {
   if (!fromToolbar(e) || state !== 'ready') return;
   state = 'recording';
-  setSessionKeys({ Escape: stopRecording });
+  setSessionKeys({ Escape: onEscape });
   setTheme(rec, 'recording');
   updateTray();
 });
@@ -608,6 +650,7 @@ function runSelfTest() {
   console.log('[selftest] display', JSON.stringify(d.bounds), 'scale', d.scaleFactor);
   console.log('[selftest] ffmpeg', ffmpeg.ffmpegPath());
   const fail = (msg) => { console.error('[selftest] FAIL', msg); app.exit(1); };
+  if (process.env.RECORDO_KEYS === '1') return runKeySelfTest(fail);
   state = 'selecting';
   startSession(d, { x: 50, y: 50, width: 641, height: 361 },
     { startImmediately: false, audio: process.platform === 'win32', mic: process.env.RECORDO_MIC === '1' });
@@ -630,6 +673,27 @@ function runSelfTest() {
     }, 3000);
   }, 2000);
   setTimeout(() => fail('timed out'), 120000);
+}
+
+/**
+ * RECORDO_KEYS=1: opens the real selection overlay and waits for *real* key presses
+ * (sent by an outside script) to pick full screen and start recording.
+ */
+function runKeySelfTest(fail) {
+  startSelection();
+  console.log(`[selftest] selecting, session keys: ${sessionKeys.join(', ')}`);
+  let last = state;
+  const t0 = Date.now();
+  const watch = setInterval(() => {
+    if (state === last) return;
+    console.log(`[selftest] +${Date.now() - t0} ms state ${last} -> ${state}${rec ? ` rect ${JSON.stringify(rec.job.rect)}` : ''}`);
+    last = state;
+    if (state === 'recording') {
+      clearInterval(watch);
+      setTimeout(stopRecording, 2000);
+    }
+  }, 10);
+  setTimeout(() => fail(`timed out in state ${state}`), 60000);
 }
 
 /** Saves a window screenshot when RECORDO_SNAP names a folder. */

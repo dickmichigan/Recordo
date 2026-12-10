@@ -34,5 +34,9 @@ document.addEventListener('pointerup', (e) => {
   if (rect.width < 16 || rect.height < 16) { document.body.classList.remove('dragging'); return; }
   recordo.send('overlay:select', { displayId, rect });
 });
-document.addEventListener('keydown', (e) => e.key === 'Escape' && recordo.send('overlay:cancel'));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') recordo.send('overlay:cancel');
+  // Normally main owns Enter globally; this covers the case where it couldn't.
+  if (e.key === 'Enter' && !start) recordo.send('overlay:select', { displayId, rect: { x: 0, y: 0, width: innerWidth, height: innerHeight } });
+});
 document.addEventListener('contextmenu', (e) => { e.preventDefault(); recordo.send('overlay:cancel'); });
