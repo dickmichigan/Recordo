@@ -2,7 +2,7 @@
   "name": "recordo",
   "productName": "Recordo",
   "version": "0.1.0",
-  "description": "Region screen recorder: press Shift+PrintScreen, drag a region, record, then copy to clipboard or export as MP4/GIF/WebM.",
+  "description": "Region screen recorder: press Ctrl+Shift+R, drag a region, record, then copy to clipboard or export as MP4/GIF/WebM.",
   "main": "src/main/main.js",
   "license": "MIT",
   "scripts": {

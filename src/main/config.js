@@ -3,7 +3,9 @@ const fs = require('fs');
 const path = require('path');
 const { app } = require('electron');
 
-const DEFAULT_HOTKEY = process.platform === 'darwin' ? 'CommandOrControl+Shift+6' : 'Shift+PrintScreen';
+const DEFAULT_HOTKEY = process.platform === 'darwin' ? 'CommandOrControl+Shift+6' : 'Control+Shift+R';
+// Earlier default; configs that still carry it untouched move to the new one.
+const OLD_DEFAULT_HOTKEYS = ['Shift+PrintScreen'];
 
 function defaults() {
   return {
@@ -26,6 +28,10 @@ function load(userDataDir) {
   current = defaults();
   try {
     Object.assign(current, JSON.parse(fs.readFileSync(file, 'utf8')));
+    if (OLD_DEFAULT_HOTKEYS.includes(current.hotkey) && current.hotkey !== DEFAULT_HOTKEY) {
+      current.hotkey = DEFAULT_HOTKEY;
+      save();
+    }
   } catch {
     save();
   }
