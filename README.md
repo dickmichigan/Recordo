@@ -14,6 +14,13 @@ A tiny tray app for recording a region of your screen and getting it into Discor
 
 For one-step sharing, go to the tray menu and choose **After recording → Copy MP4 (or GIF) to clipboard**. Each recording is then shrunk to fit Discord and put on the clipboard as soon as you stop, without opening the editor.
 
+## Quick start (Windows)
+
+- **`run.bat`** starts Recordo in the tray. On the first run it installs the dependencies.
+- **`run-and-update.bat`** closes a running Recordo, pulls the latest code, updates the dependencies and starts it again.
+
+You need [Node.js](https://nodejs.org) installed for both.
+
 ## Tray menu
 
 Right-click the red dot in the tray. Left-click starts or stops a recording.
