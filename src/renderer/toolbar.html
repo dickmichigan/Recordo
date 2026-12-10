@@ -7,27 +7,31 @@
 <style>
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none;
     font: 13px/1 "Segoe UI", system-ui, sans-serif; color: #eee; }
-  .bar { -webkit-app-region: drag; display: flex; align-items: center; gap: 10px; height: 100%; box-sizing: border-box;
+  .bar { -webkit-app-region: drag; display: flex; align-items: center; gap: 9px; height: 100%; box-sizing: border-box;
     padding: 0 6px 0 14px; border-radius: 10px; background: rgba(24, 24, 28, 0.94); border: 1px solid #3a3a42; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: #ff3b3b; animation: pulse 1.2s infinite; }
-  .bar.starting .dot { background: #888; animation: none; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #777; flex: none; }
+  .bar.ready .dot { background: #ff3b3b; }
+  .bar.recording .dot { background: #ff3b3b; animation: pulse 1.2s infinite; }
   @keyframes pulse { 50% { opacity: 0.3; } }
   #time { font-variant-numeric: tabular-nums; min-width: 40px; }
-  #dims { color: #999; font-size: 11px; flex: 1; }
-  button { -webkit-app-region: no-drag; border: 0; border-radius: 7px; height: 30px; padding: 0 12px; cursor: pointer;
-    font: inherit; color: #fff; background: #3a3a42; }
-  button:hover { background: #4a4a54; }
-  #stop { background: #e5383b; font-weight: 600; }
-  #stop:hover { background: #ff4d50; }
+  #info { color: #999; font-size: 11px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  button { -webkit-app-region: no-drag; border: 0; border-radius: 7px; height: 30px; padding: 0 10px; cursor: pointer;
+    font: inherit; color: #fff; background: #3a3a42; white-space: nowrap; }
+  button:hover:not(:disabled) { background: #4a4a54; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  #main { background: #e5383b; font-weight: 600; }
+  #main:hover:not(:disabled) { background: #ff4d50; }
+  kbd { font: 10px/1 "Segoe UI", system-ui, sans-serif; padding: 2px 4px; margin-left: 4px; border-radius: 3px;
+    background: rgba(0, 0, 0, 0.25); font-weight: 400; }
 </style>
 </head>
 <body>
-  <div class="bar starting" id="bar">
+  <div class="bar preparing" id="bar">
     <span class="dot"></span>
-    <span id="time">00:00</span>
-    <span id="dims"></span>
-    <button id="stop" title="Stop and finish (same hotkey)">■ Stop</button>
-    <button id="cancel" title="Discard recording">✕</button>
+    <span id="time">…</span>
+    <span id="info"></span>
+    <button id="main" disabled><span id="mainLabel">● Record</span><kbd id="mainKey">Enter</kbd></button>
+    <button id="cancel" title="Cancel (Esc)">✕</button>
   </div>
   <script src="toolbar.js"></script>
 </body>

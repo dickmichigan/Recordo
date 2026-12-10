@@ -4,10 +4,14 @@ A tiny tray app for recording a region of your screen and getting it into Discor
 
 1. Press **Ctrl + Shift + R**. (On macOS it's **Cmd + Shift + 6**.)
 2. Drag a box around what you want to record. A single click records the whole screen. Press **Esc** or right-click to cancel.
-3. A dashed red border marks the area, and a small control bar shows the timer. Press the hotkey again, or click **■ Stop**, to finish. Click **✕** to throw the recording away.
-4. The editor opens with a preview where you can:
+3. A dashed red border marks the area and a control bar appears, ready to record. Press **Enter** (or click **● Record**, or press the hotkey) to start. Press **Esc** or click **✕** to cancel.
+   To skip this step, tick **Start recording immediately** in the tray menu.
+4. While recording, the bar shows a timer. Press **Esc** or the hotkey, or click **■ Stop**, to finish. Click **✕** to throw the recording away.
+   While a region is ready or recording, Recordo takes Enter and Esc from other apps. They're released as soon as you stop or cancel.
+5. The editor opens with a preview where you can:
    - **trim** the start and end
    - pick **MP4**, **GIF** or **WebM**
+   - tick **Mute audio** to drop the sound
    - tick **Fit for Discord**, which keeps the file under the 10 MB free upload limit by lowering bitrate, resolution or GIF frame rate as needed
    - **Copy to clipboard** (Ctrl+C), which puts the *file* on the clipboard. Press Ctrl+V in Discord, Slack, Telegram or Explorer to paste it as an attachment.
    - **Save** (Ctrl+S) to `Videos\Recordo`, or **Save as…** somewhere else
@@ -26,7 +30,9 @@ You need [Node.js](https://nodejs.org) installed for both.
 Right-click the red dot in the tray. Left-click starts or stops a recording.
 
 - Frame rate: 15, 30 or 60 fps
-- Record system audio (Windows, loopback)
+- Record system audio: whatever plays on your default output device. On by default, Windows only.
+- Record microphone: your default input device. Off by default. With both on, they're mixed into one track.
+- Start recording immediately: skip the ready step
 - What happens after recording
 - Launch at login
 - Open the recordings folder or the settings file
@@ -37,6 +43,8 @@ You can change these in `config.json` (under the tray menu's **Open settings fil
 |---|---|---|
 | `hotkey` | `Control+Shift+R` | any [Electron accelerator](https://www.electronjs.org/docs/latest/api/accelerator) |
 | `discordLimitMB` | `10` | set to `50` / `500` for Nitro Basic / Nitro |
+| `audio`, `mic` | `true`, `false` | system audio / microphone |
+| `startImmediately` | `false` | `true` starts recording as soon as the region is chosen |
 | `outputDir` | `Videos/Recordo` | |
 | `gifFps`, `gifMaxWidth` | `15`, `720` | GIF defaults |
 

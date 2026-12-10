@@ -26,6 +26,6 @@ a { color: #8ea1ff; }
 .seg input:checked + span { background: var(--accent); color: #fff; }
 .seg input:focus-visible + span { outline: 2px solid #fff; outline-offset: -2px; }
 #gifOpts { display: inline-flex; gap: 14px; }
-#gifOpts[hidden] { display: none; }
+[hidden] { display: none !important; }
 #status.ok { color: #57d98a; }
 #status.err { color: #ff6b6b; }

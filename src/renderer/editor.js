@@ -36,6 +36,12 @@ async function init() {
   $('gifWidth').value = String(info.gifMaxWidth);
   if (!$('gifWidth').value) $('gifWidth').value = '0';
   setDuration(info.durationMs / 1000);
+  if (!info.hasAudio) {
+    $('mute').checked = true;
+    $('mute').disabled = true;
+    $('muteLabel').textContent = 'No audio recorded';
+    $('muteWrap').classList.add('muted');
+  }
   video.src = info.fileUrl;
 }
 
@@ -50,8 +56,12 @@ $('setStart').onclick = () => { $('start').value = video.currentTime.toFixed(1);
 $('setEnd').onclick = () => { $('end').value = video.currentTime.toFixed(1); $('end').dataset.touched = '1'; updateLen(); };
 $('start').oninput = updateLen;
 $('end').oninput = () => { $('end').dataset.touched = '1'; updateLen(); };
+$('mute').onchange = () => { video.muted = $('mute').checked; };
 for (const r of document.querySelectorAll('input[name=fmt]')) {
-  r.onchange = () => { $('gifOpts').hidden = fmt() !== 'gif'; };
+  r.onchange = () => {
+    $('gifOpts').hidden = fmt() !== 'gif';
+    $('muteWrap').hidden = fmt() === 'gif'; // GIFs never have sound
+  };
 }
 
 async function run(action) {
@@ -62,7 +72,7 @@ async function run(action) {
   setStatus('Encoding…');
   try {
     const res = await recordo.invoke('editor:export', {
-      action, format: fmt(), discord: $('discord').checked,
+      action, format: fmt(), discord: $('discord').checked, mute: $('mute').checked,
       start: num($('start')), end: num($('end')) || duration,
       gifFps: Number($('gifFps').value), gifMaxWidth: Number($('gifWidth').value),
     });

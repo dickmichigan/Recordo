@@ -85,6 +85,7 @@ async function toGif(input, output, o) {
 async function toWebm(input, output, o) {
   const prog = { duration: o.len, onProgress: o.onProgress };
   if (!o.targetBytes && !o.trimmed) {
+    if (o.stripAudio) return run(['-i', input, '-c', 'copy', '-an', output]);
     fs.copyFileSync(input, output);
     return;
   }
@@ -102,4 +103,14 @@ async function toWebm(input, output, o) {
   }
 }
 
-module.exports = { run, remux, toMp4, toGif, toWebm, ffmpegPath };
+/** Stream summary from `ffmpeg -i` (used by the self-test). */
+function describe(file) {
+  return new Promise((resolve) => {
+    const proc = spawn(ffmpegPath(), ['-hide_banner', '-i', file], { windowsHide: true });
+    let err = '';
+    proc.stderr.on('data', (d) => (err += d));
+    proc.on('close', () => resolve(err));
+  });
+}
+
+module.exports = { run, remux, toMp4, toGif, toWebm, describe, ffmpegPath };

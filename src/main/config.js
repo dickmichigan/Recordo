@@ -6,12 +6,16 @@ const { app } = require('electron');
 const DEFAULT_HOTKEY = process.platform === 'darwin' ? 'CommandOrControl+Shift+6' : 'Control+Shift+R';
 // Earlier default; configs that still carry it untouched move to the new one.
 const OLD_DEFAULT_HOTKEYS = ['Shift+PrintScreen'];
+const CONFIG_VERSION = 2;
 
 function defaults() {
   return {
+    configVersion: CONFIG_VERSION,
     hotkey: DEFAULT_HOTKEY,
     fps: 30,
-    audio: false, // system audio (loopback), Windows only
+    audio: true, // system audio = default output device (loopback), Windows only
+    mic: false, // default microphone
+    startImmediately: false, // false: wait for Enter / Record after selecting a region
     afterRecording: 'editor', // 'editor' | 'copy-mp4' | 'copy-gif'
     outputDir: path.join(app.getPath('videos'), 'Recordo'),
     discordLimitMB: 10,
@@ -23,16 +27,39 @@ function defaults() {
 let file = null;
 let current = null;
 
+/** Upgrades configs written by older versions. Returns true if anything changed. */
+function migrate(cfg) {
+  const from = cfg.configVersion || 1;
+  let changed = false;
+  if (OLD_DEFAULT_HOTKEYS.includes(cfg.hotkey) && cfg.hotkey !== DEFAULT_HOTKEY) {
+    cfg.hotkey = DEFAULT_HOTKEY;
+    changed = true;
+  }
+  if (from < 2) {
+    cfg.audio = true; // v1 wrote audio:false as a default, not as a user choice
+    changed = true;
+  }
+  if (cfg.configVersion !== CONFIG_VERSION) {
+    cfg.configVersion = CONFIG_VERSION;
+    changed = true;
+  }
+  return changed;
+}
+
 function load(userDataDir) {
   file = path.join(userDataDir, 'config.json');
   current = defaults();
+  let saved = null;
   try {
-    Object.assign(current, JSON.parse(fs.readFileSync(file, 'utf8')));
-    if (OLD_DEFAULT_HOTKEYS.includes(current.hotkey) && current.hotkey !== DEFAULT_HOTKEY) {
-      current.hotkey = DEFAULT_HOTKEY;
-      save();
-    }
+    saved = JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
+    /* missing or unreadable: start from defaults */
+  }
+  if (saved) {
+    delete current.configVersion; // a saved file without a version is v1
+    Object.assign(current, saved);
+    if (migrate(current)) save();
+  } else {
     save();
   }
   return current;
