@@ -32,7 +32,12 @@ async function init() {
   info = await recordo.invoke('editor:get');
   if (!info) return setStatus('Recording not found.', 'err');
   document.title = `Recordo — ${info.width}×${info.height}, ${(info.durationMs / 1000).toFixed(1)} s`;
-  $('limit').textContent = info.discordLimitMB;
+  const limit = $('limit');
+  if (![...limit.options].some((o) => o.value === String(info.discordLimitMB))) {
+    limit.add(new Option(`${info.discordLimitMB} MB`, String(info.discordLimitMB)));
+  }
+  limit.value = String(info.discordLimitMB || 0);
+  $('fps').value = String(info.exportFps || 0);
   $('gifFps').value = String(info.gifFps);
   $('gifWidth').value = String(info.gifMaxWidth);
   if (!$('gifWidth').value) $('gifWidth').value = '0';
@@ -62,6 +67,7 @@ for (const r of document.querySelectorAll('input[name=fmt]')) {
   r.onchange = () => {
     $('gifOpts').hidden = fmt() !== 'gif';
     $('muteWrap').hidden = fmt() === 'gif'; // GIFs never have sound
+    $('fpsWrap').hidden = fmt() === 'gif'; // GIFs use their own FPS setting
   };
 }
 
@@ -74,7 +80,7 @@ async function run(action) {
   setStatus('Encoding…');
   try {
     const res = await recordo.invoke('editor:export', {
-      action, format: fmt(), discord: $('discord').checked, mute: $('mute').checked,
+      action, format: fmt(), limitMB: Number($('limit').value), fps: Number($('fps').value), mute: $('mute').checked,
       start: num($('start')), end: num($('end')) || duration,
       gifFps: Number($('gifFps').value), gifMaxWidth: Number($('gifWidth').value),
     });

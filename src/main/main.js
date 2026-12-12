@@ -482,12 +482,15 @@ async function exportClip(clip, opts) {
   const trimmed = start > 0.05 || end < duration - 0.05;
   const len = Math.max(0.1, end - start);
   const out = opts.dest || uniquePath(cfg.outputDir, `Recordo_${stamp()}`, format);
+  // limitMB: 0 = no size limit. (`discord: true` = the default limit from settings.)
+  const limitMB = opts.limitMB != null ? Number(opts.limitMB) || 0 : opts.discord ? cfg.discordLimitMB || 10 : 0;
   fs.mkdirSync(path.dirname(out), { recursive: true });
   const o = {
     start, len, trimmed, onProgress: opts.onProgress,
     hasAudio: clip.hasAudio && !opts.mute,
     stripAudio: clip.hasAudio && !!opts.mute,
-    targetBytes: opts.discord ? cfg.discordLimitMB * 1e6 * 0.95 : null,
+    targetBytes: limitMB > 0 ? limitMB * 1e6 * 0.95 : null,
+    fps: Number(opts.fps) > 0 ? Number(opts.fps) : 0,
     gifFps: Number(opts.gifFps) || cfg.gifFps,
     gifMaxWidth: opts.gifMaxWidth != null ? Number(opts.gifMaxWidth) || 0 : cfg.gifMaxWidth,
   };
@@ -500,7 +503,8 @@ async function exportClip(clip, opts) {
 async function quickCopy(clip, format) {
   try {
     setTheme(clip.post, 'post', 'Encoding…');
-    const res = await exportClip(clip, { format, discord: true });
+    const cfg = config.get();
+    const res = await exportClip(clip, { format, limitMB: cfg.discordLimitMB, fps: cfg.exportFps });
     await copyFileToClipboard(res.path);
     fs.rmSync(clip.file, { force: true });
     setTheme(clip.post, 'done', `Copied ✓ ${fmtSize(res.size)}`);
@@ -543,7 +547,7 @@ ipcMain.handle('editor:get', (e) => {
     ...clip, fileUrl: pathToFileURL(clip.file).href,
     post: undefined, // windows don't serialize
     discordLimitMB: cfg.discordLimitMB, gifFps: cfg.gifFps, gifMaxWidth: cfg.gifMaxWidth,
-    editorAutoCloseSec: cfg.editorAutoCloseSec,
+    editorAutoCloseSec: cfg.editorAutoCloseSec, exportFps: cfg.exportFps,
   };
 });
 
@@ -600,7 +604,7 @@ function openSettings() {
 }
 
 const fromSettings = (e) => settingsWin && !settingsWin.isDestroyed() && e.sender === settingsWin.webContents;
-const SETTING_KEYS = ['fps', 'audio', 'mic', 'startImmediately', 'afterRecording', 'editorAutoCloseSec',
+const SETTING_KEYS = ['fps', 'exportFps', 'audio', 'mic', 'startImmediately', 'afterRecording', 'editorAutoCloseSec',
   'outputDir', 'discordLimitMB', 'gifFps', 'gifMaxWidth'];
 
 ipcMain.handle('settings:get', () => ({
@@ -651,6 +655,19 @@ function runSelfTest() {
   console.log('[selftest] ffmpeg', ffmpeg.ffmpegPath());
   const fail = (msg) => { console.error('[selftest] FAIL', msg); app.exit(1); };
   if (process.env.RECORDO_KEYS === '1') return runKeySelfTest(fail);
+  // Something that changes every display frame inside the region, so frame rate can be measured.
+  const motion = new BrowserWindow({
+    x: d.bounds.x + 50, y: d.bounds.y + 50, width: 641, height: 361, frame: false, show: false,
+    skipTaskbar: true, focusable: false, alwaysOnTop: true, backgroundColor: '#000',
+  });
+  motion.loadURL('data:text/html,' + encodeURIComponent(
+    '<body style="margin:0;overflow:hidden"><canvas id=c width=641 height=361></canvas><script>' +
+    'const x=c.getContext("2d");let n=0;(function f(){n++;x.fillStyle=`hsl(${n*7%360},80%,50%)`;' +
+    'x.fillRect(0,0,641,361);x.fillStyle="#fff";x.font="120px sans-serif";x.fillText(n,40,220);' +
+    'requestAnimationFrame(f)})()</script></body>'));
+  motion.once('ready-to-show', () => motion.showInactive());
+  app.once('before-quit', () => !motion.isDestroyed() && motion.destroy());
+  console.log(`[selftest] capture fps setting: ${config.get().fps}`);
   state = 'selecting';
   startSession(d, { x: 50, y: 50, width: 641, height: 361 },
     { startImmediately: false, audio: process.platform === 'win32', mic: process.env.RECORDO_MIC === '1' });
@@ -711,23 +728,38 @@ async function selfTestExports(clip) {
   fs.rmSync(outDir, { recursive: true, force: true });
   const audioOf = async (f) => /Audio:/.test(await ffmpeg.describe(f));
   try {
+    const frames = await ffmpeg.countFrames(clip.file);
+    const measured = frames / (clip.durationMs / 1000);
+    console.log(`[selftest] recording: ${frames} frames in ${(clip.durationMs / 1000).toFixed(2)} s = ${measured.toFixed(1)} fps`);
+    if (process.env.RECORDO_KEYS !== '1' && measured < 45) throw new Error(`expected ~60 fps capture, got ${measured.toFixed(1)}`);
     if (!clip.post || clip.post.toolbar.isDestroyed()) throw new Error('outline/bar should stay up after recording');
     await wait(300);
     await snap(clip.post.toolbar, 'toolbar-post');
     if (!clip.hasAudio) throw new Error('recording has no audio track');
+    // [format, size limit MB, mute, export fps]
     const cases = [
-      ['mp4', false, false], ['mp4', true, false], ['mp4', false, true], ['gif', true, false],
-      ['webm', false, false], ['webm', false, true], ['webm', true, false],
+      ['mp4', 0, false, 0], ['mp4', 10, false, 0], ['mp4', 50, false, 0], ['mp4', 100, false, 0],
+      ['mp4', 0, true, 0], ['mp4', 10, false, 30], ['gif', 10, false, 0],
+      ['webm', 0, false, 0], ['webm', 0, true, 0], ['webm', 10, false, 0], ['webm', 0, false, 30],
     ];
-    for (const [format, discord, mute] of cases) {
-      const name = `out-${discord ? 'discord' : 'full'}${mute ? '-muted' : ''}.${format}`;
-      const res = await exportClip(clip, { format, discord, mute, dest: path.join(outDir, name), start: format === 'webm' && !discord ? 0 : 0.5 });
+    for (const [format, limitMB, mute, fps] of cases) {
+      const name = `out-${limitMB ? `${limitMB}mb` : 'full'}${mute ? '-muted' : ''}${fps ? `-${fps}fps` : ''}.${format}`;
+      const start = format === 'webm' && !limitMB && !fps ? 0 : 0.5;
+      const res = await exportClip(clip, { format, limitMB, mute, fps, dest: path.join(outDir, name), start });
       const audio = await audioOf(res.path);
       const want = format !== 'gif' && !mute;
-      console.log(`[selftest] ${name}: ${fmtSize(res.size)}, audio=${audio}`);
+      let rate = '';
+      if (format !== 'gif') {
+        const len = clip.durationMs / 1000 - start;
+        const r = (await ffmpeg.countFrames(res.path)) / len;
+        rate = `, ${r.toFixed(1)} fps`;
+        if (fps && Math.abs(r - fps) > 3) throw new Error(`${name}: expected ${fps} fps, got ${r.toFixed(1)}`);
+      }
+      console.log(`[selftest] ${name}: ${fmtSize(res.size)}, audio=${audio}${rate}`);
       if (audio !== want) throw new Error(`${name}: expected audio=${want}`);
+      if (limitMB && res.size > limitMB * 1e6) throw new Error(`${name}: over the ${limitMB} MB limit`);
     }
-    await copyFileToClipboard(path.join(outDir, 'out-discord.mp4'));
+    await copyFileToClipboard(path.join(outDir, 'out-10mb.mp4'));
     console.log('[selftest] clipboard copy ok');
 
     setTheme(clip.post, 'done', 'Copied ✓');

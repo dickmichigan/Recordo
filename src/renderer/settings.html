@@ -29,7 +29,7 @@
     <label class="field">
       <div class="label">Frame rate</div>
       <div class="control">
-        <select data-key="fps" data-type="number"><option value="15">15 fps</option><option value="30">30 fps</option><option value="60">60 fps</option></select>
+        <select data-key="fps" data-type="number"><option value="30">30 fps</option><option value="60">60 fps</option></select>
       </div>
     </label>
     <label class="field" id="audioRow">
@@ -49,8 +49,8 @@
       <div class="control">
         <select data-key="afterRecording">
           <option value="editor">Open the editor</option>
-          <option value="copy-mp4">Copy MP4 to clipboard (Discord-sized)</option>
-          <option value="copy-gif">Copy GIF to clipboard (Discord-sized)</option>
+          <option value="copy-mp4">Copy MP4 to clipboard (size-limited)</option>
+          <option value="copy-gif">Copy GIF to clipboard (size-limited)</option>
         </select>
       </div>
     </label>
@@ -76,11 +76,18 @@
       </div>
     </div>
     <label class="field">
-      <div class="label">Discord size limit<small>Used by “Fit for Discord”</small></div>
+      <div class="label">Default size limit<small>Shrinks exports to fit an upload limit; changeable per clip in the editor</small></div>
       <div class="control">
         <select data-key="discordLimitMB" data-type="number" id="discordLimit">
-          <option value="10">10 MB (free)</option><option value="50">50 MB (Nitro Basic)</option><option value="500">500 MB (Nitro)</option>
+          <option value="0">None</option><option value="10">10 MB (Discord free)</option>
+          <option value="50">50 MB (Discord Nitro Basic)</option><option value="100">100 MB</option>
         </select>
+      </div>
+    </label>
+    <label class="field">
+      <div class="label">Default export frame rate<small>For MP4 and WebM; GIF uses its own setting below</small></div>
+      <div class="control">
+        <select data-key="exportFps" data-type="number"><option value="0">Same as recording</option><option value="30">30 fps</option></select>
       </div>
     </label>
     <label class="field">

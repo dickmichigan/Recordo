@@ -23,7 +23,14 @@
       <label><input type="radio" name="fmt" value="gif"><span>GIF</span></label>
       <label><input type="radio" name="fmt" value="webm"><span>WebM</span></label>
     </div>
-    <label class="chk"><input type="checkbox" id="discord" checked> Fit for Discord (≤ <span id="limit">10</span> MB)</label>
+    <label title="Shrinks the file to fit an upload limit (Discord: 10 MB free, 50 MB Nitro Basic)">Size limit
+      <select id="limit">
+        <option value="0">None</option><option value="10">10 MB</option><option value="50">50 MB</option><option value="100">100 MB</option>
+      </select>
+    </label>
+    <label id="fpsWrap">Frame rate
+      <select id="fps"><option value="0">Original</option><option value="30">30 fps</option></select>
+    </label>
     <label class="chk" id="muteWrap"><input type="checkbox" id="mute"> <span id="muteLabel">Mute audio</span></label>
     <span id="gifOpts" hidden>
       <label>FPS <select id="gifFps"><option>10</option><option>15</option><option>20</option><option>30</option></select></label>

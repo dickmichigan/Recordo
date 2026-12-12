@@ -29,6 +29,7 @@ function run(args, { duration, onProgress } = {}) {
 
 const size = (f) => fs.statSync(f).size;
 const EVEN = 'scale=trunc(iw/2)*2:trunc(ih/2)*2';
+const fpsFilter = (o) => (o.fps ? `fps=${o.fps},` : '');
 
 function inputArgs(input, { start, len }) {
   return [...(start > 0 ? ['-ss', start.toFixed(3)] : []), '-i', input, '-t', len.toFixed(3)];
@@ -48,7 +49,7 @@ async function toMp4(input, output, o) {
   const common = ['-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart'];
   if (!o.targetBytes) {
     const audio = o.hasAudio ? ['-c:a', 'aac', '-b:a', '160k'] : ['-an'];
-    return run([...inputArgs(input, o), '-vf', EVEN, ...common, '-crf', '20', ...audio, output], prog);
+    return run([...inputArgs(input, o), '-vf', fpsFilter(o) + EVEN, ...common, '-crf', '20', ...audio, output], prog);
   }
   const audioK = o.hasAudio ? 128 : 0;
   const audio = o.hasAudio ? ['-c:a', 'aac', '-b:a', `${audioK}k`] : ['-an'];
@@ -56,7 +57,7 @@ async function toMp4(input, output, o) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const vk = Math.max(60, Math.floor((o.targetBytes * 8) / 1000 / o.len * factor - audioK));
     const maxW = vk < 500 ? 640 : vk < 1200 ? 960 : vk < 2500 ? 1280 : vk < 5000 ? 1920 : 3840;
-    const vf = `scale='min(${maxW},iw)':-2,${EVEN}`;
+    const vf = `${fpsFilter(o)}scale='min(${maxW},iw)':-2,${EVEN}`;
     await run([...inputArgs(input, o), '-vf', vf, ...common, '-crf', '21',
       '-maxrate', `${vk}k`, '-bufsize', `${vk * 2}k`, ...audio, output], prog);
     if (size(output) <= o.targetBytes) return;
@@ -81,15 +82,16 @@ async function toGif(input, output, o) {
   throw new Error(`GIF is still larger than the size limit (${(size(output) / 1e6).toFixed(1)} MB). Trim it shorter or use MP4.`);
 }
 
-/** VP9 WebM. Untrimmed, unconstrained exports are a straight copy of the recording. */
+/** VP9 WebM. Untrimmed, unconstrained, same-frame-rate exports are a straight copy of the recording. */
 async function toWebm(input, output, o) {
   const prog = { duration: o.len, onProgress: o.onProgress };
-  if (!o.targetBytes && !o.trimmed) {
+  if (!o.targetBytes && !o.trimmed && !o.fps) {
     if (o.stripAudio) return run(['-i', input, '-c', 'copy', '-an', output]);
     fs.copyFileSync(input, output);
     return;
   }
-  const common = ['-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-row-mt', '1'];
+  const common = [...(o.fps ? ['-vf', `fps=${o.fps}`] : []),
+    '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-row-mt', '1'];
   const audio = o.hasAudio ? ['-c:a', 'libopus', '-b:a', '96k'] : ['-an'];
   if (!o.targetBytes) {
     return run([...inputArgs(input, o), ...common, '-crf', '32', '-b:v', '0', ...audio, output], prog);
@@ -113,4 +115,18 @@ function describe(file) {
   });
 }
 
-module.exports = { run, remux, toMp4, toGif, toWebm, describe, ffmpegPath };
+/** Number of video frames in a file (decodes; the copy path prints no count). Used by the self-test. */
+function countFrames(file) {
+  return new Promise((resolve) => {
+    const proc = spawn(ffmpegPath(), ['-hide_banner', '-i', file, '-map', '0:v:0', '-f', 'null', '-'],
+      { windowsHide: true });
+    let err = '';
+    proc.stderr.on('data', (d) => (err += d));
+    proc.on('close', () => {
+      const all = [...err.matchAll(/frame=\s*(\d+)/g)];
+      resolve(all.length ? Number(all[all.length - 1][1]) : 0);
+    });
+  });
+}
+
+module.exports = { run, remux, toMp4, toGif, toWebm, describe, countFrames, ffmpegPath };

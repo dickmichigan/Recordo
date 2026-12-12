@@ -6,20 +6,21 @@ const { app } = require('electron');
 const DEFAULT_HOTKEY = process.platform === 'darwin' ? 'CommandOrControl+Shift+6' : 'Control+Shift+R';
 // Earlier default; configs that still carry it untouched move to the new one.
 const OLD_DEFAULT_HOTKEYS = ['Shift+PrintScreen'];
-const CONFIG_VERSION = 2;
+const CONFIG_VERSION = 3;
 
 function defaults() {
   return {
     configVersion: CONFIG_VERSION,
     hotkey: DEFAULT_HOTKEY,
-    fps: 30,
+    fps: 60, // capture frame rate
+    exportFps: 0, // 0 = keep the recording's frame rate; 30 = convert MP4/WebM exports to 30 fps
     audio: true, // system audio = default output device (loopback), Windows only
     mic: false, // default microphone
     startImmediately: false, // false: wait for Enter / Record after selecting a region
     afterRecording: 'editor', // 'editor' | 'copy-mp4' | 'copy-gif'
     editorAutoCloseSec: 30, // close the editor after this long idle following a copy/export; 0 = never
     outputDir: path.join(app.getPath('videos'), 'Recordo'),
-    discordLimitMB: 10,
+    discordLimitMB: 10, // default export size limit in MB; 0 = none
     gifFps: 15,
     gifMaxWidth: 720,
   };
@@ -38,6 +39,10 @@ function migrate(cfg) {
   }
   if (from < 2) {
     cfg.audio = true; // v1 wrote audio:false as a default, not as a user choice
+    changed = true;
+  }
+  if (from < 3 && cfg.fps === 30) {
+    cfg.fps = 60; // 30 was the old written-out default
     changed = true;
   }
   if (cfg.configVersion !== CONFIG_VERSION) {

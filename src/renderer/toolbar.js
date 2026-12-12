@@ -64,6 +64,74 @@ async function getMic() {
   }
 }
 
+/** Selection (DIPs, relative to the display) -> even-aligned pixel rect in a frame of w x h. */
+function cropFor(w, h) {
+  const sx = w / job.displayBounds.width;
+  const sy = h / job.displayBounds.height;
+  const x = Math.min(w - 2, Math.floor((job.rect.x * sx) / 2) * 2);
+  const y = Math.min(h - 2, Math.floor((job.rect.y * sy) / 2) * 2);
+  return {
+    x, y,
+    width: Math.min(w - x, even(job.rect.width * sx)) & ~1,
+    height: Math.min(h - y, even(job.rect.height * sy)) & ~1,
+  };
+}
+
+/**
+ * Crops every captured frame as it arrives (no canvas, no re-sampling): each VideoFrame is
+ * re-wrapped with a visibleRect and fed to a generator track that MediaRecorder encodes.
+ */
+async function cropWithProcessor(track) {
+  const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
+  const generator = new MediaStreamTrackGenerator({ kind: 'video' });
+  const writer = generator.writable.getWriter();
+  toStop.push(generator);
+  const first = await reader.read();
+  if (first.done) throw new Error('screen capture produced no frames');
+  const crop = cropFor(first.value.displayWidth, first.value.displayHeight);
+  size = { width: crop.width, height: crop.height };
+  const push = async (frame) => {
+    try {
+      const out = new VideoFrame(frame, { visibleRect: crop, displayWidth: crop.width, displayHeight: crop.height });
+      await writer.write(out); // the generator takes ownership and closes it
+    } catch (err) {
+      console.warn('frame dropped:', err);
+    } finally {
+      frame.close();
+    }
+  };
+  await push(first.value);
+  (async () => {
+    for (;;) {
+      const { value, done } = await reader.read().catch(() => ({ done: true }));
+      if (done) break;
+      await push(value);
+    }
+  })();
+  return new MediaStream([generator]);
+}
+
+/** Fallback without insertable streams: redraw a canvas on a timer at the capture rate. */
+async function cropWithCanvas(track) {
+  const video = document.createElement('video');
+  video.muted = true;
+  video.style.cssText = 'position:fixed;left:-10000px;width:1px;height:1px';
+  document.body.appendChild(video); // detached videos don't advance frames
+  video.srcObject = new MediaStream([track]);
+  await video.play();
+  const crop = cropFor(video.videoWidth, video.videoHeight);
+  const canvas = document.createElement('canvas');
+  canvas.width = crop.width;
+  canvas.height = crop.height;
+  size = { width: crop.width, height: crop.height };
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const draw = () => ctx.drawImage(video, crop.x, crop.y, crop.width, crop.height, 0, 0, crop.width, crop.height);
+  draw();
+  const timer = setInterval(draw, 1000 / job.fps);
+  toStop.push({ stop: () => clearInterval(timer) });
+  return canvas.captureStream(job.fps);
+}
+
 async function prepare() {
   job = await recordo.invoke('recorder:job');
   if (!job) return;
@@ -77,26 +145,10 @@ async function prepare() {
   const mic = job.mic ? await getMic() : null;
   if (mic) toStop.push(...mic.getTracks());
 
-  const video = document.createElement('video');
-  video.muted = true;
-  video.srcObject = new MediaStream(display.getVideoTracks());
-  await video.play();
-
-  // Capture is in physical pixels; the selection is in DIPs relative to the display.
-  const sx = video.videoWidth / job.displayBounds.width;
-  const sy = video.videoHeight / job.displayBounds.height;
-  const crop = { x: job.rect.x * sx, y: job.rect.y * sy, w: job.rect.width * sx, h: job.rect.height * sy };
-  const canvas = document.createElement('canvas');
-  canvas.width = even(crop.w);
-  canvas.height = even(crop.h);
-  size = { width: canvas.width, height: canvas.height };
-  const ctx = canvas.getContext('2d', { alpha: false });
-  const draw = () => ctx.drawImage(video, crop.x, crop.y, crop.w, crop.h, 0, 0, canvas.width, canvas.height);
-  draw();
-  const onFrame = () => { draw(); video.requestVideoFrameCallback(onFrame); };
-  video.requestVideoFrameCallback(onFrame);
-
-  output = canvas.captureStream(job.fps);
+  const [screenTrack] = display.getVideoTracks();
+  output = typeof MediaStreamTrackProcessor === 'function'
+    ? await cropWithProcessor(screenTrack)
+    : await cropWithCanvas(screenTrack);
   const audioSources = [display.getAudioTracks(), mic ? mic.getAudioTracks() : []].filter((t) => t.length);
   if (audioSources.length === 1) {
     output.addTrack(audioSources[0][0]);
@@ -117,7 +169,7 @@ async function prepare() {
   $('info').title = [display.getAudioTracks().length && 'System audio', mic && 'Microphone'].filter(Boolean).join(' + ') || 'No audio';
 
   // If the captured display goes away (unplugged, locked), finish what we have.
-  display.getVideoTracks()[0].addEventListener('ended', () => (phase === 'recording' ? stop(false) : cancel()));
+  screenTrack.addEventListener('ended', () => (phase === 'recording' ? stop(false) : cancel()));
 
   setPhase('ready');
   if (job.startImmediately || startRequested) begin();
